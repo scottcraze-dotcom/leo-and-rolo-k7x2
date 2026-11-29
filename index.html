@@ -1770,7 +1770,7 @@ function frame(ts) {
   const dt = Math.min(.05, (ts - last) / 1000 || 0); last = ts; animT += dt;
   if (state === 'play' || state === 'won') { acc += dt; while (acc >= DT) { stepPlayer(DT); stepWorld(DT); acc -= DT; if (state !== 'play' && state !== 'won') break; } }
   else if (state === 'cut' && cut.h0 && performance.now() - cut.h0 > 900) endCut();
-  else if (state === 'cut') { if (!(cut.id === 'intro' && songWant && !songSrc && !muted && (cut.hold = (cut.hold || 0) + dt) < 3)) cut.t += dt; for (const q of parts) { q.life -= dt; q.x += q.vx * dt; q.y += q.vy * dt; } parts = parts.filter(q => q.life > 0); if (cut.t > (cut.id === 'intro' ? INTRO : 7.5)) endCut(); }
+  else if (state === 'cut') { if (!(cut.id === 'intro' && songWant && !songSrc && !muted && (cut.hold = (cut.hold || 0) + dt) < 3)) cut.t += cut.id === 'intro' ? dt * INTRO / STORY_SECS : dt; for (const q of parts) { q.life -= dt; q.x += q.vx * dt; q.y += q.vy * dt; } parts = parts.filter(q => q.life > 0); if (cut.t > (cut.id === 'intro' ? INTRO : cut.id === 'story' ? STORY_T : 7.5)) endCut(); }
   else if (state === 'bonus') stepBonus(dt);
   updateCam(dt); render();
   padMode(); const cd = canFire() ? 1 : Math.round((1 - heliCd / 20) * 20) / 20; if (cd !== cdShown) { cdShown = cd; const bh = document.getElementById('bH'); bh.style.setProperty('--cd', cd); bh.classList.toggle('ready', cd >= 1); }
@@ -3363,6 +3363,30 @@ applyOutfit();
 try { unlocked = clamp(parseInt(localStorage.getItem('leo-rolo-act') || '0', 10) || 0, 0, FINAL); } catch (e) {}
 resize(); loadLevel(0); refreshTitle();
 window.__game = { get P() { return P; }, get L() { return L; }, get state() { return state; }, get score() { return score; }, get run() { return run; }, get dogs() { return dogs; }, get boss() { return boss; }, get level() { return levelIdx; }, get cut() { return cut; }, get bonus() { return bonus; }, get pow() { return pow; }, get mz() { return mz; }, get bossCfg() { return bossCfg; }, get zones() { return ZONES; }, showBelt, levelDone, get voices() { return Object.keys(VO).filter(k => k !== '_'); }, get cg() { return cg; }, get sg() { return sg; }, get tg() { return tg; }, openMenu, closeMenu, saveCode, readCode, get SET() { return SET; }, get stick() { return stick; }, get bonesBest() { return bonesBest; }, set bonesBest(v) { bonesBest = v; }, get unlocked() { return unlocked; }, set unlocked(v) { unlocked = v; }, applyOutfit, drawSticker, drawIcon, toTitle, nextLevel, get actT() { return actT; }, timeBonus, canFire, fireBall, get tballs() { return tballs; }, get vw() { return VW; }, get bshots() { return bshots; }, get arenaOn() { return arenaOn; }, get cam() { return cam; }, tugTap, pitFloor, get shield() { return shield; }, setSide, get side() { return side; }, get song2() { return { cutT: cut ? cut.t : -1, mus: mus ? !!mus.src : false, songSrc: !!songSrc }; }, spotTap, spotCells, get decoys() { return DECOYS; }, get qz() { return qz; }, answer, get music() { return mus ? (mus.src ? 'song' : 'synth') : 'none'; }, get tune() { return !!tuneSrc; }, startBonus, get song() { return { ok: songOK, decoded: !!songBuf, playing: !!songSrc }; }, K, startLevel, newGame, endCut, flip, givePower };
+/* ================= v5 (round 23): steering in the two maze bonus rounds ================= */
+/* Before, one remembered direction was replaced by the next press, so "right, then straight away down" lost the first turn, and a press
+   a moment after the middle of a square was not used until the next square. Now up to two presses are queued and taken in order, and a
+   press just after passing a corner still turns at that corner. */
+function mzPush(d) { const m = mz, q = m.q; if (d < 0 || q[q.length - 1] === d) return; if (q.length >= 2) q[1] = d; else q.push(d); m.qT = 0; }
+function mzMove(e, dt, sp, want) {
+  const m = mz, me = e === m.me && !!m.q, o = m.open[e.y * m.W + e.x], took = () => { if (me) { m.q.shift(); m.qT = 0; } };
+  if (me) { if (m.q.length && m.q[0] === e.dir) m.q.shift(); want = m.q.length ? m.q[0] : -1; }
+  if (e.dir < 0) { if (want >= 0 && (o & MD[want][2])) { e.dir = want; e.k = 0; took(); } else { if (me && want >= 0) m.q.shift(); return; } }
+  else if (want === (e.dir + 2) % 4) { e.x += MD[e.dir][0]; e.y += MD[e.dir][1]; e.dir = want; e.k = 1 - e.k; took(); }
+  else if (me && want >= 0 && e.k < .45 && (o & MD[want][2])) { e.dir = want; e.k = 0; took(); }
+  e.k += dt * sp; if (e.k < 1) return;
+  e.x += MD[e.dir][0]; e.y += MD[e.dir][1]; e.k = 0; const o2 = m.open[e.y * m.W + e.x]; if (me) want = m.q.length ? m.q[0] : -1;
+  if (want >= 0 && want !== e.dir && (o2 & MD[want][2])) { e.dir = want; took(); } else if (!(o2 & MD[e.dir][2])) e.dir = -1;
+}
+const stepMazeM0 = stepMaze; stepMaze = function (dt) {
+  const m = mz; if (m && !m.endT && !(m.wait > 0)) { if (!m.q) { m.q = []; m.h0 = -1; m.qT = 0; }
+    const h = K.right ? 0 : K.down ? 1 : K.left ? 2 : K.up ? 3 : -1; if (h >= 0 && (h !== m.h0 || !m.q.length)) mzPush(h); m.h0 = h;
+    if (m.want >= 0 && m.want !== h) mzPush(m.want);
+    m.qT += dt; if (m.q.length && m.qT > .9) { m.q.shift(); m.qT = 0; } }
+  stepMazeM0(dt); if (mz) mz.want = -1;
+};
+Object.defineProperties(window.__game, { maze: { get() { return mz; } }, MD: { value: MD } });
+
 /* ================= v5 (round 20): Rolo's song is the music everywhere ================= */
 /* SET.zt: 0 = Rolo's song in every zone, boss fight, bonus round and scene (the default); 1 = the round 19 zone tunes and boss tune.
    The song is one "bed" that is started once and then carries on from act to act: playMusic('song') leaves it alone when it is already
@@ -3400,6 +3424,43 @@ function roloTune() {   // the ROLO! button: the first seven seconds of her song
   src.onended = () => { if (tuneSrc !== src) return; tuneSrc = null; if (state === 'play' && !mus && !songSrc) playMusic(musicNow()); };
 }
 Object.defineProperties(window.__game, { bedN: { get() { return bedN; } }, bedGain: { get() { return bedOn() ? mus.g.gain.value : -1; } }, musId: { get() { return mus ? mus.id : null; } }, musicNow: { value: musicNow }, playMusic: { value: playMusic } });
+
+/* ================= v5 (round 23): a shorter opening, and a story scene after every boss ================= */
+/* The opening story is still written against the 70 seconds of the song (INTRO), but its clock now runs faster so it lasts STORY_SECS.
+   After each boss a 'story' scene plays before the map scene: nextLevel() starts the map scene as before and startCut() turns it into the
+   story first; endCut() then moves on to the map. Scene length STORY_T; the two captions per zone are in STORY. */
+const STORY_SECS = 60, STORY_T = 10;
+const STORY = [
+  ['The Giant Cat slunk away with his tail between his legs. But the squirrel still had Rolo\'s tennis ball!', 'He stuck out his tongue and hopped over the school wall.'],
+  ['The Pigeon flapped off in a huff. Leo earned another belt, and Rolo earned a biscuit.', 'The squirrel bounced the ball on his nose, then ran for it!'],
+  ['The Vet dropped his needles and fled. Pecan snorted with laughter.', 'The squirrel pinched one of Pecan\'s carrots and scampered off to the shops.'],
+  ['Turbo Granny crashed into the tins and decided to walk home.', 'The squirrel filled his cheeks with nuts and whistled for a taxi!'],
+  ['The Suitcase snapped shut and stayed shut.', 'The squirrel waved a tiny passport and hopped on a plane. Rolo howled at the sky.'],
+  ['The Dog Catcher ran off without his net.', 'High above, a light flickered in the torch. The Squirrel King was waiting.'],
+];
+function drawStory() {
+  const c = ctx, t = cut.t, z = cut.z, T = L.theme, tall = VH > VW, gy = Math.round(VH * (tall ? .56 : .68)), k = VW < 760 ? .78 : 1, mid = VW / 2, u = t - 5, off = u > 1.6, run = u > 2.3;
+  c.save(); c.translate(Math.round(cam.x * SCALE) / SCALE, Math.round(cam.y * SCALE) / SCALE);
+  const g = c.createLinearGradient(0, 0, 0, VH); g.addColorStop(0, T.sky[0]); g.addColorStop(.7, T.sky[1]); g.addColorStop(1, T.sky[2]); c.fillStyle = g; c.fillRect(0, 0, VW, VH);
+  c.fillStyle = 'rgba(255,255,255,.55)'; for (let i = 0; i < 4; i++) { const x = ((i * 290 + t * 14) % (VW + 200)) - 100, y = HY + 120 + (i % 2) * 46; rr(x, y, 110, 26, 13); c.fill(); rr(x + 26, y - 14, 60, 26, 13); c.fill(); }
+  c.fillStyle = T.soil ? T.soil[0] : '#8a6a4a'; c.fillRect(0, gy, VW, VH - gy); c.fillStyle = T.grass ? T.grass[1] || T.grass[0] : '#6aa84f'; c.fillRect(0, gy, VW, 11);
+  const sx = mid + 150 * k + (off ? (u - 1.6) ** 1.6 * 300 : 0), px = mid + 250 * k + (off ? Math.max(0, u - 2) ** 1.6 * 300 : 0);
+  if (z === 3) { c.fillStyle = '#ffc83d'; rr(px - 60, gy - 46, 120, 34, 9); c.fill(); rr(px - 34, gy - 68, 66, 28, 9); c.fill(); c.fillStyle = '#bfe6fa'; rr(px - 26, gy - 62, 50, 16, 5); c.fill(); c.fillStyle = '#2b2f36'; c.fillRect(px - 60, gy - 30, 120, 6); circ(px - 34, gy - 10, 12); circ(px + 34, gy - 10, 12); label('TAXI', px, gy - 37, 12, '#fff', 'center'); }
+  if (z === 4) { const py = gy - 120 - (off ? Math.max(0, u - 2) * 60 : 0); c.fillStyle = '#fff'; rr(px - 80, py - 16, 160, 32, 16); c.fill(); c.beginPath(); c.moveTo(px - 10, py); c.lineTo(px - 50, py + 44); c.lineTo(px - 24, py + 44); c.lineTo(px + 30, py); c.closePath(); c.fill(); c.beginPath(); c.moveTo(px - 70, py - 8); c.lineTo(px - 92, py - 44); c.lineTo(px - 70, py - 44); c.lineTo(px - 44, py - 8); c.closePath(); c.fill(); c.fillStyle = '#7fc4ee'; for (let i = 0; i < 5; i++) circ(px - 30 + i * 22, py - 3, 5); }
+  if (z === 5 && t > 5) { const a = .5 + .5 * Math.sin(t * 9); c.fillStyle = 'rgba(255,214,90,' + (.25 + .45 * a).toFixed(2) + ')'; circ(VW - 90 * k, HY + 96, 46 + a * 10); c.fillStyle = '#ffd65a'; circ(VW - 90 * k, HY + 96, 16); }
+  if (t > 1.1) { drawSquirrel0(sx, gy - Math.abs(Math.sin(t * 8)) * 18, { face: off ? 1 : -1, k: 1, t: animT, ball: true }); if (!off && (t * 2) % 1 < .6) label('Nyah nyah!', sx, gy - 96, 18, '#fff', 'center'); }
+  const rx = mid - 50 * k + (run ? (u - 2.3) * 340 : 0), lx = mid - 150 * k + (run ? Math.max(0, u - 2.7) * 290 : 0);
+  drawDog(rx, gy, { face: 1, mode: run ? 'run' : t < 1.1 ? 'heli' : 'idle', phase: t * 12, spin: t * 14, speed: run ? 500 : 0, t: animT * 2, pant: true }, ROLO);
+  if (u > .5 && u < 2.4 && (t * 2.5) % 1 < .6) label('WOOF!', rx + 20, gy - 88, 22, '#fff', 'center');
+  drawLeo(lx, gy, { face: 1, mode: run ? 'run' : t < 1.5 && (t * 2) % 1 > .5 ? 'kick' : 'idle', phase: t * 10, t: animT, belt: levelIdx });
+  const a = Math.max(1 - t / .3, (t - (STORY_T - .4)) / .4); if (a > 0) { c.fillStyle = 'rgba(255,247,230,' + Math.min(1, a).toFixed(3) + ')'; c.fillRect(0, 0, VW, VH); }
+  c.restore();
+}
+let storySeen = false;   // the Next button calls nextLevel() directly, so the hook is on startCut(): the first 'zone' scene after a boss becomes the story, and endCut() then starts the real one
+const startCutS0 = startCut; startCut = function (id) { startCutS0(id); if (id === 'zone' && !storySeen) cut.id = 'story'; storySeen = false; };
+const endCutS0 = endCut; endCut = function () { if (cut && cut.id === 'story') { const z = cut.z; storySeen = true; startCut('zone'); cut.z = z; return; } endCutS0(); };
+const cutTextS0 = cutText; cutText = function () { return cut && cut.id === 'story' ? STORY[cut.z][cut.t < 5 ? 0 : 1] : cutTextS0(); };
+const drawCutActorsS0 = drawCutActors; drawCutActors = function () { if (cut && cut.id === 'story') return drawStory(); drawCutActorsS0(); };
 
 /* ================= v5 (round 22): the airport terminal, on three floors ================= */
 /* A terminal is one chunk of an act (chunks 'te' and 'tl' in buildAct). The ground carries on underneath as usual; the two upper floors
@@ -3470,7 +3531,7 @@ function termStep(dt) {
       else { const d = lf.dest - pl.y; pl.y += Math.sign(d) * Math.min(Math.abs(d), lf.v * dt); if (on) P.y = pl.y;
         if (pl.y === lf.dest) { lf.at = lf.dest; lf.dest = null; lf.rider = on; if (inside) { tone(1320, 1320, .1, 'sine', .06, 0); tone(1050, 1050, .18, 'sine', .06, .1); } } } }
     if (!window.__noTerm) for (const b of T.blocks) if (P.y > b.top + 4 && P.y - 40 < b.bot && P.x > b.x0 - 13 && P.x < b.x1 + 13) { const left = T.lastX < (b.x0 + b.x1) / 2; P.x = left ? b.x0 - 13 : b.x1 + 13; if (left ? P.vx > 0 : P.vx < 0) P.vx = 0; }
-    T.lastX = P.x; }
+    T.lastX = P.x; termHintStep(T, dt); }
 }
 const stepWorldT0 = stepWorld; stepWorld = function (dt) { stepWorldT0(dt); termStep(dt); };
 function drawTermSign(s) { const c = ctx, w = Math.max(84, s.txt.length * 13 + 62); c.fillStyle = '#5d6b7a'; c.fillRect(s.x - 2, s.y - 42, 4, 26);
@@ -3509,6 +3570,68 @@ function drawTermPlat(p) { const c = ctx;
 const drawPlat4T0 = drawPlat4; drawPlat4 = function (p) { return p.term ? drawTermPlat(p) : drawPlat4T0(p); };
 ZONES[4].acts[0][2] = ZONES[4].acts[0][2].replace(' w ', ' te '); ZONES[4].acts[1][2] = ZONES[4].acts[1][2].replace(' m ', ' tl ');   // Check-in and The Baggage Belts each get a terminal
 Object.defineProperties(window.__game, { terms: { get() { return L && L.terms; } } });
+/* ---- round 23: Rolo points the way when Leo is lost in a terminal ---- */
+/* The target depends only on the floor Leo last stood on. If he gets no nearer to it for six seconds, Rolo barks, an arrow appears over
+   her head pointing the way, and a bouncing arrow marks the escalator or lift to head for. Any progress, or getting on, clears it. */
+function termHintStep(T, dt) {
+  const mover = P.plat && (P.plat.term === 'ramp' || P.plat.term === 'lift'), w = T.blocks[0];
+  if (P.on && !mover) T.lv = P.y > T.y0 - 20 ? 0 : Math.abs(P.y - T.F1) < 20 ? 1 : Math.abs(P.y - T.F2) < 20 ? 2 : T.lv;
+  if (mover || T.lv === undefined || P.x < T.x0 - 40 || P.x > T.x1 || (T.lv === 0 && P.x > w.x1)) { T.lostT = 0; T.best = 1e9; T.hl = -1; T.hint = null; return; }
+  const q = (T.kind === 1 ? [[1085, T.y0], [90, T.F1], [1700, T.F2]] : [[1160, T.y0], [560, T.F1], [1710, T.F2]])[T.lv], tx = T.x0 + q[0], d = Math.abs(P.x - tx);
+  if (T.hl !== T.lv) { T.hl = T.lv; T.best = d; T.lostT = 0; } if (d < T.best - 40) { T.best = d; T.lostT = 0; } else T.lostT = (T.lostT || 0) + dt;
+  const was = T.hint; T.hint = T.lostT > 6 ? { x: tx, y: q[1] } : null; if (T.hint && !was) sfx('bark');
+}
+function termHintDraw() {
+  if (!L || !L.terms || state !== 'play') return; const c = ctx, T = L.terms.find(q => q.hint); if (!T) return; const h = T.hint, d = dogs[0], bob = Math.sin(animT * 6) * 5;
+  c.save(); c.translate(h.x, h.y - 150 + bob); c.fillStyle = '#3b2416'; c.beginPath(); c.moveTo(0, 30); c.lineTo(-24, 0); c.lineTo(-10, 0); c.lineTo(-10, -30); c.lineTo(10, -30); c.lineTo(10, 0); c.lineTo(24, 0); c.closePath(); c.fill();
+  c.fillStyle = '#ffc83d'; c.beginPath(); c.moveTo(0, 24); c.lineTo(-17, 3); c.lineTo(-7, 3); c.lineTo(-7, -27); c.lineTo(7, -27); c.lineTo(7, 3); c.lineTo(17, 3); c.closePath(); c.fill(); c.restore();
+  if (!d) return; const bx = d.x, by = d.y - 104 + bob * .6, ang = Math.abs(h.x - d.x) < 70 ? -Math.PI / 2 : h.x > d.x ? 0 : Math.PI;
+  c.fillStyle = '#fff'; rr(bx - 34, by - 24, 68, 46, 13); c.fill(); c.strokeStyle = '#3b2416'; c.lineWidth = 3; c.stroke(); c.fillStyle = '#fff'; c.beginPath(); c.moveTo(bx - 8, by + 21); c.lineTo(bx, by + 34); c.lineTo(bx + 8, by + 21); c.closePath(); c.fill();
+  c.save(); c.translate(bx, by - 1); c.rotate(ang); c.fillStyle = '#e8622c'; c.beginPath(); c.moveTo(22, 0); c.lineTo(2, -15); c.lineTo(2, -6); c.lineTo(-20, -6); c.lineTo(-20, 6); c.lineTo(2, 6); c.lineTo(2, 15); c.closePath(); c.fill(); c.restore();
+  label('This way!', bx, by - 40, 15, '#fff', 'center');
+}
+
+/* ================= v5 (round 23): naughty fish and pooing birds ================= */
+/* Fish: one or two in every stretch of water at least 260 wide, from the Park on. A fish bubbles for three quarters of a second where Leo
+   is heading, then leaps. Touching it hurts; kicking it knocks it away for 50 points.
+   Birds: in outdoor acts from the Park on (not in boss fights or the tower) a gull crosses the top of the screen towards Leo every so
+   often and drops up to two poos, aimed at where he will be if he keeps going. A hit hurts and plays the family's "poo" line.
+   Everything lives on the level (L.fish, L.pbirds, L.poos) so it is rebuilt with each act. Easy makes both rarer. */
+function threatsInit() {
+  L.thr = true; L.fish = []; L.pbirds = []; L.poos = []; L.pbT = 8 + Math.random() * 5; if (Math.floor(levelIdx / 3) < 1 || L.vertical) return;
+  for (const w of L.waters) { const wd = w.x1 - w.x0; if (wd < 260) continue; const n = wd > 720 ? 2 : 1; for (let i = 0; i < n; i++) L.fish.push({ w, x: w.x0 + wd * (i + 1) / (n + 1), y: w.y + 30, vx: 0, vy: 0, st: 0, t: 1.2 + i * 1.4 + Math.random() * 1.5, hit: false }); }
+}
+function threatsStep(dt) {
+  if (!L || state !== 'play') return; if (!L.thr) threatsInit(); const slow = SET.diff === 0 ? 1.7 : 1, zi = Math.floor(levelIdx / 3);
+  for (const f of L.fish) { const w = f.w;
+    if (f.st === 0) { if (Math.abs(P.x - (w.x0 + w.x1) / 2) < (w.x1 - w.x0) / 2 + 420) f.t -= dt; if (f.t <= 0) { f.st = 1; f.t = .75; f.x = clamp(P.x + P.vx * .9 + (Math.random() - .5) * 120, w.x0 + 40, w.x1 - 40); } }
+    else if (f.st === 1) { f.t -= dt; if (Math.random() < dt * 16) puff(f.x + (Math.random() - .5) * 30, w.y + 2, 1, 'rgba(255,255,255,.85)', 40, .4, 4);
+      if (f.t <= 0) { f.st = 2; f.y = w.y + 10; f.vy = -(640 + Math.random() * 120); f.vx = clamp((P.x - f.x) * .5, -90, 90); f.hit = false; puff(f.x, w.y, 6, 'rgba(255,255,255,.9)', 120, .45, 5); if (Math.abs(f.x - P.x) < 600) tone(500, 900, .12, 'sine', .05, 0); } }
+    else { f.vy += 1500 * dt; f.x += f.vx * dt; f.y += f.vy * dt;
+      if (!f.hit && overlap(P.x, P.y - 30, 13, 27, f.x, f.y, 15, 11)) { f.hit = true; if (P.kickT > 0) { f.vy = -320; f.vx = P.face * 280; stars(f.x, f.y, 4); score.pts = (score.pts || 0) + 50; sfx('clank'); } else hurt(f.x); }
+      if (f.y > w.y + 14 && f.vy > 0) { f.st = 0; f.t = (2.6 + Math.random() * 2.2) * slow; puff(f.x, w.y, 5, 'rgba(255,255,255,.9)', 100, .4, 5); } } }
+  if (zi >= 1 && !L.theme.indoor && !L.vertical && !arenaOn && P.x > 900 && P.x < L.endX - 700 && !L.pbirds.length) { L.pbT -= dt;
+    if (L.pbT <= 0) { const dir = P.face >= 0 ? -1 : 1; L.pbirds.push({ x: P.x - dir * (VW * .62 + 60), dir, drops: 2, cd: 0, t: 0 }); L.pbT = (11 + Math.random() * 7) * slow; tone(1500, 1100, .16, 'square', .035, 0); tone(1500, 1100, .16, 'square', .035, .22); } }
+  for (const b of L.pbirds) { b.t += dt; b.x += b.dir * 250 * dt; b.y = cam.y + HY + 98 + Math.sin(b.t * 3) * 10; b.cd -= dt;
+    if (b.drops > 0 && b.cd <= 0 && Math.abs(b.x - (P.x + P.vx * .55)) < 24) { b.drops--; b.cd = .85; L.poos.push({ x: b.x, y: b.y + 14, vy: 80 }); tone(700, 300, .1, 'sine', .05, 0); }
+    if ((b.x - P.x) * b.dir > VW) b.gone = true; }
+  for (const o of L.poos) { o.vy += 1300 * dt; o.y += o.vy * dt; const gy = L.groundY(o.x);
+    if (overlap(P.x, P.y - 30, 13, 27, o.x, o.y, 9, 9)) { o.gone = true; puff(o.x, o.y, 7, '#fff', 120, .45, 5); hurt(o.x); voice('poo', 25, 1, true); }
+    else if ((gy !== null && o.y >= gy) || o.y > cam.y + VH + 200) { o.gone = true; if (gy !== null) puff(o.x, gy - 3, 6, '#fff', 90, .4, 5); } }
+  L.pbirds = L.pbirds.filter(b => !b.gone); L.poos = L.poos.filter(o => !o.gone);
+}
+function threatsDraw() {
+  if (!L || !L.thr) return; const c = ctx;
+  for (const f of L.fish) if (f.st === 2 && f.x > cam.x - 60 && f.x < cam.x + VW + 60) { c.save(); c.translate(f.x, f.y); c.rotate(Math.atan2(f.vy, f.vx || .01) + (f.vx < 0 ? Math.PI : 0)); if (f.vx < 0) c.scale(-1, 1);
+    c.fillStyle = '#e8622c'; c.beginPath(); c.moveTo(-13, 0); c.lineTo(-27, -10); c.lineTo(-27, 10); c.closePath(); c.fill(); c.fillStyle = '#ff8a3d'; c.beginPath(); c.ellipse(0, 0, 17, 10, 0, 0, TAU); c.fill();
+    c.fillStyle = '#ffd08a'; c.beginPath(); c.ellipse(1, 4, 11, 4, 0, 0, TAU); c.fill(); c.fillStyle = '#fff'; circ(9, -3, 4); c.fillStyle = '#2b2f36'; circ(10, -3, 2); c.strokeStyle = '#2b2f36'; c.lineWidth = 2; c.beginPath(); c.moveTo(4, -9); c.lineTo(13, -6); c.stroke(); c.restore(); }
+  for (const b of L.pbirds) { const fl = Math.sin(b.t * 14) * 12; c.save(); c.translate(b.x, b.y); c.scale(b.dir, 1); c.strokeStyle = '#e9edf2'; c.lineWidth = 6; c.lineCap = 'round'; c.beginPath(); c.moveTo(-2, -2); c.lineTo(-18, -8 - fl); c.moveTo(-2, -2); c.lineTo(10, -10 - fl); c.stroke();
+    c.fillStyle = '#fff'; c.beginPath(); c.ellipse(0, 0, 17, 9, 0, 0, TAU); c.fill(); circ(15, -5, 7); c.fillStyle = '#9aa7b4'; c.beginPath(); c.moveTo(-14, -1); c.lineTo(-27, -4); c.lineTo(-14, 5); c.closePath(); c.fill(); c.fillStyle = '#ffa62b'; c.beginPath(); c.moveTo(21, -6); c.lineTo(31, -3); c.lineTo(21, -1); c.closePath(); c.fill(); c.fillStyle = '#2b2f36'; circ(17, -6, 1.8); c.restore(); }
+  for (const o of L.poos) { c.fillStyle = '#8b97a4'; circ(o.x, o.y, 8); c.fillStyle = '#fff'; circ(o.x, o.y, 6.5); circ(o.x - 1, o.y - 6, 4); }
+}
+const stepWorldH0 = stepWorld; stepWorld = function (dt) { stepWorldH0(dt); threatsStep(dt); };
+const drawV3WorldH0 = drawV3World; drawV3World = function () { drawV3WorldH0(); threatsDraw(); termHintDraw(); };
+Object.defineProperties(window.__game, { threats: { get() { return L && { fish: L.fish, birds: L.pbirds, poos: L.poos, pbT: L.pbT }; } } });
 
 /* ================= v5 (round 21): the Nanny Goat's jingle in the tug of war ================= */
 /* The jingle (snd-goatjingle, 19 s) starts as the tug of war opens, in place of Rolo's song. It fades out over its last seconds and
@@ -3549,7 +3672,7 @@ function stepTug(dt) {
 Object.defineProperties(window.__game, { tug: { get() { return tg; } }, jingleGain: { get() { return mus && mus.jin ? mus.g.gain.value : -1; } }, voiceT: { get() { return Object.assign({}, voT); } }, now: { get() { return AC ? AC.currentTime : 0; } }, hasJingle: { get() { return !!(VO.goatjingle && VO.goatjingle.b); } } });
 
 /* The number shown at the bottom of the More menu, so anyone can see which round a phone is running. Add one every round. */
-const VERSION = 22;
+const VERSION = 23;
 
 Object.defineProperties(window.__game, { boneFx: { get() { return boneFx; } }, mag: { get() { return mag; } }, dash: { get() { return dashNow(); } }, tins: { get() { return tins; } }, clangT: { get() { return clangT; } },
   bossDef: { value: bossDef }, kingStage: { value: kingStage }, hitBoss: { value: hitBoss }, boneDone: { value: boneDone }, lvTune: { value: lvTune }, bossReset: { value: bossReset }, dropMon: { value: dropMon }, hurt: { value: (x) => hurt(x) }, loseLife: { value: () => loseLife() }, sfx: { value: sfx }, ckpt: { get() { return ckpt; } } });
