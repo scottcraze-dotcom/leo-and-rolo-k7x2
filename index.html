@@ -942,7 +942,7 @@ class Level {
   finish() {
     this.endX = this.x; this.def.forEach(f => f());
     const q = mulberry(99 + THEMES.indexOf(this.theme));   // sprinkle extra platforms over the long flat bits
-    for (const p of this.pieces) { const len = p.x1 - p.x0; if (p.type !== 'flat' || len < 640 || p.x0 < 900 || (this.arena && p.x0 >= this.arena.x0)) continue;
+    for (const p of this.pieces) { const len = p.x1 - p.x0; if (this.noSprinkle || p.type !== 'flat' || len < 640 || p.x0 < 900 || (this.arena && p.x0 >= this.arena.x0)) continue;
       const x0 = p.x0 + 130 + q() * (len - 560), near = o => o.x > x0 - 110 && o.x < x0 + 480, over = o => o.x + o.w > x0 - 60 && o.x < x0 + 480;
       if (this.plats.some(over) || this.bars.some(over) || this.signs.some(near) || this.powers.some(near) || this.walls.some(near) || this.trees.some(near) || this.springs.some(near) || (this.gate && near(this.gate)) || (this.pecan && near(this.pecan))) continue;
       const n = 2 + (q() > .5 ? 1 : 0); for (let i = 0; i < n; i++) { const pl = { x: x0 + i * 150, y: p.y0 - 88 - i * 62, w: 105 }; this.plats.push(pl); for (let k = 1; k <= 2; k++) this.bis.push({ x: pl.x + pl.w * k / 3, y: pl.y - 36 }); } }
@@ -1181,13 +1181,13 @@ function stepPlayer(dt) {
     return;
   }
   if (p.climb) {
-    const c = p.climb; p.x = c.x - 15; p.vx = p.vy = 0; p.face = 1; const v = (K.down ? 1 : 0) - (K.up || K.right ? 1 : 0); p.y += v * 175 * dt; p.phase += Math.abs(v) * dt * 9;
-    if (p.y <= c.top) { p.climb = null; p.x = c.x + 24; p.y = c.top; p.on = true; }
-    else if (p.y >= c.y) { p.y = c.y; p.climb = null; p.on = true; p.x = c.x - 22; }
-    else if (jumpP || locked) { p.climb = null; p.on = false; p.vx = -160; p.vy = -300; p.jumpBuf = 0; }
+    const c = p.climb, cd = c.dir === -1 ? -1 : 1; p.x = c.x - 15 * cd; p.vx = p.vy = 0; p.face = cd; const v = (K.down ? 1 : 0) - (K.up || (cd > 0 ? K.right : K.left) ? 1 : 0);   /* round 27: c.dir -1 is a climb approached from the right */ p.y += v * 175 * dt; p.phase += Math.abs(v) * dt * 9;
+    if (p.y <= c.top) { p.climb = null; p.x = c.x + 24 * cd; p.y = c.top; p.on = true; }
+    else if (p.y >= c.y) { p.y = c.y; p.climb = null; p.on = true; p.x = c.x - 22 * cd; }
+    else if (jumpP || locked) { p.climb = null; p.on = false; p.vx = -160 * cd; p.vy = -300; p.jumpBuf = 0; }
     return;
   }
-  if (!locked && !p.riding && (K.up || d > 0)) for (const c of L.climbs) if (p.x > c.x - 40 && p.x < c.x + 4 && p.y > c.top + 6 && p.y <= c.y + 6) { p.climb = c; p.on = false; p.plat = null; p.duck = false; sfx('roll'); return; }
+  if (!locked && !p.riding && (K.up || d)) for (const c of L.climbs) if ((c.dir === -1 ? p.x > c.x - 4 && p.x < c.x + 40 && (K.up || d < 0) : p.x > c.x - 40 && p.x < c.x + 4 && (K.up || d > 0)) && p.y > c.top + 6 && p.y <= c.y + 6) { p.climb = c; p.on = false; p.plat = null; p.duck = false; sfx('roll'); return; }
   if (p.on) {
     const slope = p.plat ? 0 : L.slopeAt(p.x), sinA = slope / Math.hypot(1, slope);
     if (state === 'won') p.vx -= sign(p.vx) * Math.min(Math.abs(p.vx), 2600 * dt);
@@ -1501,7 +1501,7 @@ function drawExtras(vx0, vx1) { const c = ctx; drawFloors(vx0, vx1); c.lineCap =
     else { c.fillStyle = T.soil[2]; c.beginPath(); c.moveTo(-26, 0); c.quadraticCurveTo(0, -30 * k - 6, 26, 0); c.fill(); c.strokeStyle = '#e23d5b'; c.lineWidth = 4; seg(-7, -14, 7, -4); seg(7, -14, -7, -4); }
     c.restore(); c.fillStyle = '#6b4226'; ell(g.x, g.y - (g.kind === 'block' ? 196 : 44) + Math.sin(animT * 4) * 3, 7, 6); for (let i = -1.5; i <= 1.5; i++) circ(g.x + i * 6, g.y - (g.kind === 'block' ? 208 : 56) - (Math.abs(i) < 1 ? 3 : 0) + Math.sin(animT * 4) * 3, 3); }
   for (const p of L.pieces) if (p.slide && p.x1 > vx0 && p.x0 < vx1) { c.strokeStyle = '#e23d5b'; c.lineWidth = 16; seg(p.x0, p.y0 - 2, p.x1, p.y1 - 2); c.strokeStyle = '#ffc83d'; c.lineWidth = 9; seg(p.x0, p.y0 - 4, p.x1, p.y1 - 4); }
-  for (const k of L.climbs) if (k.x > vx0 - 60 && k.x < vx1) { c.fillStyle = '#3572c9'; rr(k.x - 40, k.top - 6, 44, k.y - k.top + 8, 8); c.fill(); for (let i = 0, y = k.y - 22; y > k.top + 8; y -= 26, i++) { c.fillStyle = PROD[i % 6]; circ(k.x - 28 + (i * 37 % 22), y, 6); } }
+  for (const k of L.climbs) if (!k.skin && k.x > vx0 - 60 && k.x < vx1) { c.fillStyle = '#3572c9'; rr(k.x - 40, k.top - 6, 44, k.y - k.top + 8, 8); c.fill(); for (let i = 0, y = k.y - 22; y > k.top + 8; y -= 26, i++) { c.fillStyle = PROD[i % 6]; circ(k.x - 28 + (i * 37 % 22), y, 6); } }
   for (const b of L.beams) if (b.x > vx0 - 100 && b.x < vx1 + 100) { const x = b.x - b.w / 2; c.fillStyle = '#5d6678'; rr(x, b.y - 190, b.w, 150, 8); c.fill(); c.fillStyle = '#7b8598'; rr(x + 6, b.y - 184, b.w - 12, 60, 6); c.fill();
     c.save(); c.beginPath(); c.rect(x, b.y - 58, b.w, 18); c.clip(); c.fillStyle = '#ffc83d'; c.fillRect(x, b.y - 58, b.w, 18); c.fillStyle = '#2b2830'; for (let i = -1; i < b.w / 18 + 1; i++) { c.beginPath(); c.moveTo(x + i * 18, b.y - 40); c.lineTo(x + i * 18 + 9, b.y - 40); c.lineTo(x + i * 18 + 18, b.y - 58); c.lineTo(x + i * 18 + 9, b.y - 58); c.fill(); } c.restore();
     label('CRAWL!', b.x, b.y - 100, 20, '#ffc83d', 'center'); }
@@ -3231,6 +3231,9 @@ function buildAct(i) {
     ca() { L.cplat(150, 70, 110, 60, 50, 1.25, 0).cplat(450, 70, 110, 60, 50, 1.25, 3.14); ball(310, 215); L.gap(680); L.flat(240); },
     gu() { ball(380, 70); L.bisLine(60, 12, 14, 56).gust(720); L.flat(220); },
     // the airport terminal on three floors (round 22, v5_terminal.js): escalators, lifts and a wall that has to be gone over
+    // the School, laid out by hand (round 27, v5_zschool.js)
+    S1() { schoolAct(L, 1, { ball, sm, fl, gm, g, R }); },
+    S2() { schoolAct(L, 2, { ball, sm, fl, gm, g, R }); },
     te() { termBlock(L, 1, { ball, sm, fl, zi }); },
     tl() { termBlock(L, 2, { ball, sm, fl, zi }); },
     // a pit floored with tiles that crumble (round 24, v5_crumble.js)
@@ -3563,16 +3566,26 @@ function termStep(dt) {
     const free = P.on && (!P.plat || P.plat.term === 'floor');   // walking on the ground or a floor: step onto an escalator or a lift that is level with his feet
     for (const E of T.escs) { const car = E.car; E.ph = (E.ph + E.v * dt) % E.dl;
       if (P.plat === car && P.on) { const s = escS(E, P.x); P.x += E.d * E.v * (s > E.len[0] && s < E.len[0] + E.len[1] ? E.cos : 1) * dt;
-        if (P.x <= E.lo + 1 || P.x >= E.hi - 1 || escS(E, P.x) >= E.len[0] + E.len[1] + 4) { const f = T.floors.find(q => Math.abs(q.y - P.y) < 5 && P.x > q.x - 8 && P.x < q.x + q.w + 8), gy = L.groundY(P.x); if (f) { P.plat = f; P.y = f.y; } else if (gy !== null && Math.abs(gy - P.y) < 5) { P.plat = null; P.y = gy; } else leaveGround(0); }
-        else { car.y = treadY(E, P.x); P.y = car.y; } }
-      else { car.y = treadY(E, clamp(P.x, E.lo, E.hi)); if (free && P.x > E.lo + 3 && P.x < E.hi - 3 && escS(E, P.x) < E.len[0] - 2 && Math.abs(car.y - P.y) < 3) { P.plat = car; P.y = car.y; } } }   // he can only step on at the start
+        if (P.x <= E.lo + 1 || P.x >= E.hi - 1 || escS(E, P.x) >= E.len[0] + E.len[1] + 4) { const ey = E.pts[P.x > (E.lo + E.hi) / 2 === E.d > 0 ? 3 : 0][1], f = T.floors.find(q => Math.abs(q.y - ey) < 5 && P.x > q.x - 8 && P.x < q.x + q.w + 8), gy = L.groundY(P.x); if (f) { P.plat = f; P.y = f.y; } else if (gy !== null && Math.abs(gy - ey) < 5) { P.plat = null; P.y = gy; } else leaveGround(0); }
+        else { car.y = treadY(E, P.x); P.y = car.y; } E.ab = true; }
+      else { car.y = treadY(E, clamp(P.x, E.lo, E.hi)); const over = P.x > E.lo - 8 && P.x < E.hi + 8 && !P.hang && !P.climb;
+        if (!P.on && over && E.ab && (P.hurtT > 0 || P.vy >= -120) && P.y > car.y + 6 && P.y < car.y + 70) { P.y = car.y; P.plat = car; P.on = true; P.vy = 0; P.dj = false; }   // round 26: he was above the stairs a frame ago and is now inside them (a tread stepped up, or a knock sent him into the slope): stand him on them
+        E.ab = over && !P.on && P.y <= car.y + 6;
+        if (free && P.x > E.lo + 3 && P.x < E.hi - 3 && escS(E, P.x) < E.len[0] - 2 && Math.abs(car.y - P.y) < 3) { P.plat = car; P.y = car.y; } } }   // he can only step on at the start
     for (const lf of T.lifts) { const pl = lf.pl; if (P.on && (!P.plat || P.plat.term === 'floor') && lf.dest === null && Math.abs(pl.y - P.y) < 3 && P.x > pl.x + 3 && P.x < pl.x + pl.w - 3) { P.plat = pl; P.y = pl.y; } }
     const inside = P.x > T.x0 - 150 && P.x < T.x1 + 150;
     for (const lf of T.lifts) { const pl = lf.pl, on = P.plat === pl && P.on; if (!on) lf.rider = false;
       if (lf.dest === null) { const other = lf.at === lf.lo ? lf.hi : lf.lo, want = on ? (lf.rider ? lf.at : other) : inside ? (Math.abs(P.y - lf.lo) <= Math.abs(P.y - lf.hi) ? lf.lo : lf.hi) : lf.at;
-        if (want !== lf.at) { lf.wait += dt; if (lf.wait > (on ? .45 : .3)) { lf.dest = want; lf.wait = 0; if (on) tone(660, 880, .14, 'sine', .07, 0); } } else lf.wait = 0; }
-      else { const d = lf.dest - pl.y; pl.y += Math.sign(d) * Math.min(Math.abs(d), lf.v * dt); if (on) P.y = pl.y;
-        if (pl.y === lf.dest) { lf.at = lf.dest; lf.dest = null; lf.rider = on; if (inside) { tone(1320, 1320, .1, 'sine', .06, 0); tone(1050, 1050, .18, 'sine', .06, .1); } } } }
+        if (want !== lf.at) { lf.wait += dt; if (lf.wait > (on ? .45 : .3)) { lf.dest = want; lf.wait = 0; lf.carry = on; if (on) tone(660, 880, .14, 'sine', .07, 0); } } else lf.wait = 0; }
+      else { const d = lf.dest - pl.y, py0 = pl.y; pl.y += Math.sign(d) * Math.min(Math.abs(d), lf.v * dt); if (on) P.y = pl.y;
+        if (lf.carry) { const box = P.x > pl.x - 30 && P.x < pl.x + pl.w + 30 && P.y > py0 - 230 && P.y < py0 + 60;   // round 26: he set off in it, so he stays in it
+          if (!box) lf.carry = false;
+          else { const a = pl.x + 18, z = pl.x + pl.w - 18; if (P.x < a) { P.x = a; if (P.vx < 0) P.vx = 0; } else if (P.x > z) { P.x = z; if (P.vx > 0) P.vx = 0; }
+            if (!P.on && P.vy >= 0 && P.y >= pl.y - 1) { P.y = pl.y; P.plat = pl; P.on = true; P.vy = 0; P.dj = false; } } }
+        if (pl.y === lf.dest) { lf.at = lf.dest; lf.dest = null; lf.rider = on || (lf.carry && P.plat === pl); lf.carry = false; if (inside) { tone(1320, 1320, .1, 'sine', .06, 0); tone(1050, 1050, .18, 'sine', .06, .1); } } } }
+    for (const lf of T.lifts) { const pl = lf.pl;   // round 26: upstairs, a gate across the shaft while the lift is somewhere else
+      if (P.on && P.plat && P.plat.term === 'floor' && P.y < T.y0 - 20 && Math.abs(pl.y - P.y) > 3 && (Math.abs(lf.lo - P.y) < 4 || Math.abs(lf.hi - P.y) < 4) && P.x > pl.x - 14 && P.x < pl.x + pl.w + 14) { const left = T.lastX < pl.x + pl.w / 2; P.x = left ? pl.x - 14 : pl.x + pl.w + 14; if (left ? P.vx > 0 : P.vx < 0) P.vx = 0; lf.gate = .3; }
+      lf.gate = Math.max(0, (lf.gate || 0) - dt); }
     if (!window.__noTerm) for (const b of T.blocks) if (P.y > b.top + 4 && P.y - 40 < b.bot && P.x > b.x0 - 13 && P.x < b.x1 + 13) { const left = T.lastX < (b.x0 + b.x1) / 2; P.x = left ? b.x0 - 13 : b.x1 + 13; if (left ? P.vx > 0 : P.vx < 0) P.vx = 0; }
     { let ty = L.groundY(P.x); if (ty === null) ty = T.y0; for (const f of T.floors) if (P.x > f.x && P.x < f.x + f.w && f.y >= P.y - 24 && f.y < ty) ty = f.y; T.ride = !!(P.plat && (P.plat.term === 'ramp' || P.plat.term === 'lift')); if (T.ride) ty = P.y; T.dyT = ty; T.dy = T.dy === undefined ? ty : T.dy + clamp(ty - T.dy, -900 * dt, 900 * dt); }
     T.lastX = P.x; termHintStep(T, dt); }
@@ -3584,7 +3597,7 @@ function drawTermSign(s) { const c = ctx, w = Math.max(84, s.txt.length * 13 + 6
   c.font = '700 17px ' + FONT; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.fillText(s.txt, s.x - w / 2 + 46, s.y + 1); }
 function drawTermBack() {   // the building itself, drawn behind everything: walls, windows, lift shafts, the sides of the escalators, the wall, the signs
   if (!L || !L.terms) return; const c = ctx; c.save(); c.setTransform(SCALE, 0, 0, SCALE, 0, 0); c.translate(-Math.round(cam.x * SCALE) / SCALE, -Math.round(cam.y * SCALE) / SCALE);
-  for (const T of L.terms) { if (T.x1 < cam.x - 80 || T.x0 > cam.x + VW + 80) continue; const top = T.F2 - 262, w = T.x1 - T.x0, ST = T.st;
+  for (const T of L.terms) { if (T.custom || T.x1 < cam.x - 80 || T.x0 > cam.x + VW + 80) continue; const top = T.F2 - 262, w = T.x1 - T.x0, ST = T.st;
     c.fillStyle = ST.wall; c.fillRect(T.x0, top, w, T.y0 - top);
     for (const fy of [T.y0, T.F1, T.F2]) { c.fillStyle = ST.band; c.fillRect(T.x0 + 34, fy - 238, w - 68, 124); c.fillStyle = ST.hi; c.fillRect(T.x0 + 34, fy - 238, w - 68, 40);
       if (ST.shelf) for (let x = Math.max(T.x0 + 46, Math.floor((cam.x - 40) / 26) * 26); x < Math.min(T.x1 - 60, cam.x + VW + 40); x += 26) { const q = Math.floor(x / 26); c.fillStyle = ['#e23b3b', '#2d9d5c', '#f0b429', '#3b7fd9', '#8e5bd0'][q % 5]; c.fillRect(x, fy - 186, 17, 26); c.fillStyle = ['#f0b429', '#3b7fd9', '#e23b3b', '#2d9d5c'][q % 4]; c.fillRect(x, fy - 146, 17, 26); }
@@ -3622,9 +3635,9 @@ Object.defineProperties(window.__game, { terms: { get() { return L && L.terms; }
    her head pointing the way, and a bouncing arrow marks the escalator or lift to head for. Any progress, or getting on, clears it. */
 function termHintStep(T, dt) {
   const mover = P.plat && (P.plat.term === 'ramp' || P.plat.term === 'lift'), w = T.blocks[0];
-  if (P.on && !mover) T.lv = P.y > T.y0 - 20 ? 0 : Math.abs(P.y - T.F1) < 20 ? 1 : Math.abs(P.y - T.F2) < 20 ? 2 : T.lv;
-  if (mover || T.lv === undefined || P.x < T.x0 - 40 || P.x > T.x1 || (T.lv === 0 && P.x > w.x1)) { T.lostT = 0; T.best = 1e9; T.hl = -1; T.hint = null; return; }
-  const q = (T.kind === 1 ? [[1085, T.y0], [90, T.F1], [1700, T.F2]] : [[1160, T.y0], [560, T.F1], [1710, T.F2]])[T.lv], tx = T.x0 + q[0], d = Math.abs(P.x - tx);
+  if (P.on && !mover) { if (T.levels) { const k = T.levels.findIndex((y, i) => i ? Math.abs(P.y - y) < 20 : P.y > y - 20); if (k >= 0) T.lv = k; } else T.lv = P.y > T.y0 - 20 ? 0 : Math.abs(P.y - T.F1) < 20 ? 1 : Math.abs(P.y - T.F2) < 20 ? 2 : T.lv; }   // round 27: a building laid out by hand lists its own levels and where to head from each
+  if (mover || T.lv === undefined || P.x < T.x0 - 40 || (T.custom ? P.x > T.pastX || P.climb || P.hang : P.x > T.x1 || (T.lv === 0 && P.x > w.x1))) { T.lostT = 0; T.best = 1e9; T.hl = -1; T.hint = null; return; }
+  const q = T.goals ? T.goals[T.lv] : (T.kind === 1 ? [[1085, T.y0], [90, T.F1], [1700, T.F2]] : [[1160, T.y0], [560, T.F1], [1710, T.F2]])[T.lv], tx = T.x0 + q[0], d = Math.abs(P.x - tx);
   if (T.hl !== T.lv) { T.hl = T.lv; T.best = d; T.lostT = 0; } if (d < T.best - 40) { T.best = d; T.lostT = 0; } else T.lostT = (T.lostT || 0) + dt;
   const was = T.hint; T.hint = T.lostT > 6 ? { x: tx, y: q[1] } : null; if (T.hint && !was) sfx('bark');
 }
@@ -3719,7 +3732,7 @@ function stepTug(dt) {
 Object.defineProperties(window.__game, { tug: { get() { return tg; } }, jingleGain: { get() { return mus && mus.jin ? mus.g.gain.value : -1; } }, voiceT: { get() { return Object.assign({}, voT); } }, now: { get() { return AC ? AC.currentTime : 0; } }, hasJingle: { get() { return !!(VO.goatjingle && VO.goatjingle.b); } } });
 
 /* The number shown at the bottom of the More menu, so anyone can see which round a phone is running. Add one every round. */
-const VERSION = 25;
+const VERSION = 27;
 
 /* ================= v5 (round 25): more of Leo's battle cries ================= */
 /* voice('hiya') now picks one of four recordings: the original hee-yah, "Pow" (hiya2), "Take that" (hiya3) and "I'm Leo the Lion"
@@ -3728,6 +3741,228 @@ let lastYah = '';
 function heeYah() { const W = [['hiya', 4], ['hiya2', 3], ['hiya3', 3], ['hiya4', 1.5]].filter(q => VO[q[0]] && VO[q[0]].b && q[0] !== lastYah); if (!W.length) return 'hiya';
   let r = Math.random() * W.reduce((a, q) => a + q[1], 0); for (const q of W) { r -= q[1]; if (r <= 0) return lastYah = q[0]; } return lastYah = W[0][0]; }
 Object.defineProperties(window.__game, { yah: { value: () => (voice('hiya', 0) ? lastYah : 'none') } });
+
+/* ================= v5 (round 27): the School, laid out by hand ================= */
+/* The three School acts no longer come from shuffled chunks. Acts 1 and 2 are each one chunk (S1, S2 in buildAct) built by schoolAct();
+   act 3 is a short fixed run of playground chunks ending at the school gate.
+     Act 1  Out of Class   Leo's classroom, a corridor that is closed, stairs up and BACK to the science lab, up again to the library,
+                           right along the library over the closed corridor, off the balcony into the hall.   (a loop back)
+     Act 2  The Gym        up the wall bars, across the rings, up the rope, along the beams and the trapeze, up the boxes, out of the
+                           high window, down the roof slide, through reception.                                 (a climb, then a descent)
+     Act 3  The Playground climbing wall, slide, monkey bars, trampolines, zip wire, then the Giant Cat at the gate.   (a sprint)
+   A school building is an entry in L.terms like an airport terminal (so termStep() keeps Leo out of its walls, Rolo follows his floor and
+   points the way), but with custom: true it is drawn here, not by drawTermBack(). Everything else about it is in L.sch.
+   Hazards (L.sch.haz): 'burner' a Bunsen burner whose flame comes and goes, 'flask' chemicals that bubble when Leo comes near and then
+   burst, 'drop' something that wobbles on the ceiling and falls. All timings are in SCHZ. */
+const SCHZ = { burner: 2.6, flame: 1.3, flaskNear: 215, flaskFuse: 1.0, flaskR: 92, flaskBack: 2.6, dropWarn: .7 };
+ZONES[0].acts = [['Out of Class', 0, 'S1 G', true], ['The Gym', 0, 'S2 G', true], ['The Playground', 1, 'l b Z z A', true]];
+function schoolAct(L, n, h) {
+  const y0 = L.y, F = k => y0 - 310 * k, gx = a => a - L.x;
+  const T = { custom: true, x0: 0, x1: 0, y0, F1: F(1), F2: F(2), kind: 0, floors: [], escs: [], lifts: [], blocks: [], signs: [], lastX: 0, way: [], rooms: [], props: [], levels: [], goals: [], pastX: 0, act: n };
+  const S = L.sch = { haz: [], T }; L.noSprinkle = true;
+  const room = (kind, a, b, k, label, o) => T.rooms.push(Object.assign({ kind, x0: a, x1: b, y: F(k), h: 310, label }, o));
+  const floor = (a, b, k) => T.floors.push({ x: a, y: F(k), w: b - a, term: 'floor', sch: 'floor' });
+  const block = (a, b, top, bot) => T.blocks.push({ x0: a, x1: b, top, bot, show: false });
+  const plat = (a, y, w, skin, nb) => { L.plats.push({ x: a, y, w, sch: skin }); for (let i = 0; i < (nb || 0); i++) L.bis.push({ x: a + w * (i + 1) / (nb + 1), y: y - 36 }); };
+  const solid = (a, w, hh, k, skin, nb) => { block(a + 13, a + w - 13, F(k) - hh, F(k)); plat(a, F(k) - hh, w, 'none', nb); T.props.push({ kind: skin, x: a, y: F(k), w, h: hh }); };
+  const prop = (kind, a, y, o) => T.props.push(Object.assign({ kind, x: a, y }, o));
+  const row = (a, b, y, cnt) => { for (let i = 0; i < cnt; i++) L.bis.push({ x: a + (b - a) * (i + .5) / cnt, y: y - 36 }); };
+  const col = (a, ya, yb, cnt) => { for (let i = 0; i < cnt; i++) L.bis.push({ x: a, y: ya + (yb - ya) * i / Math.max(1, cnt - 1) }); };
+  const ruby = (a, k) => L.checks.push({ x: a, y: F(k), on: false, t: 9 });
+  const wasp = (a, k, range) => L.enemies.push({ type: h.fl, x: a, y: F(k) - 78, hx: a, hy: F(k) - 78, range, t: a * .01, dizzy: 0, dir: 1 });
+  const burner = (a, k, ph) => S.haz.push({ k: 'burner', x: a, y: F(k), t: ph || 0 });
+  const flask = (a, k, c) => S.haz.push({ k: 'flask', x: a, y: F(k), st: 0, t: 0, c: c || 0 });
+  const drop = (a, k, art, ph, per) => S.haz.push({ k: 'drop', x: a, y: F(k), top: F(k) - 268, art, per: per || 2.5, t: ph || 0, oy: 0, vy: 0, st: 0 });
+  if (n === 1) {
+    /* ---- ground: Class 3, the corridor that is closed, then (beyond the wall) the hall and the way out ---- */
+    room('class', 0, 900, 0, 'CLASS 3'); room('corr', 900, 2118, 0, ''); room('lab', 150, 2118, 1, 'SCIENCE LAB'); room('lib', 150, 2700, 2, 'LIBRARY', { roof: true });
+    room('hall', 2118, 4000, 0, 'HALL', { h: 620, roof: true, capL: 2700 }); room('corr', 4000, 5500, 0, 'WAY OUT', { roof: true });
+    solid(390, 96, 52, 0, 'desk', 2); solid(640, 96, 52, 0, 'desk', 2);
+    L.beam(gx(1130), 150).bisLine(gx(1060), 4, 16, 40); L.ice(0); L.pieces.pop();
+    L.flat(400); L.ice(250); L.flat(3050);   // 900-1300 floor, 1300-1550 a spill, then floor all the way to 4600
+    prop('wet', 1425, y0); L.foe('hoover', gx(1760), 130);
+    block(2100, 2136, F(2) + 16, y0); prop('wall', 2100, y0, { top: F(2) + 16 }); block(114, 150, F(2) - 250, F(1) + 10);
+    plat(1960, y0 - 80, 120, 'step', 1); plat(1800, y0 - 160, 120, 'step', 1); plat(1640, y0 - 240, 120, 'step', 1); prop('arrow', 2030, y0 - 215, { ang: -2.42, txt: 'UP' });
+    /* ---- first floor: the science lab, going back to the left ---- */
+    floor(150, 1600, 1); ruby(1530, 1); row(1440, 1560, F(1), 3);
+    burner(1380, 1, 0); flask(1210, 1, 0); drop(1060, 1, 'skel', 0); burner(920, 1, .2); burner(840, 1, 1.5); flask(690, 1, 1); drop(585, 1, 'lamp', 1.1);
+    row(1250, 1350, F(1), 2); row(960, 1040, F(1), 2); row(730, 810, F(1), 2); col(880, F(1) - 150, F(1) - 150, 1);
+    plat(430, F(1) - 80, 110, 'shelf', 1); plat(255, F(1) - 160, 110, 'shelf', 1); plat(430, F(1) - 240, 110, 'shelf', 1); prop('arrow', 560, F(1) - 215, { ang: -Math.PI / 2, txt: 'LIBRARY' });
+    flask(330, 1, 2); L.lives.push({ x: 205, y: F(1) - 44 });
+    /* ---- second floor: the library, right along the top and over the closed corridor ---- */
+    floor(150, 2700, 2); row(560, 680, F(2), 3); solid(720, 100, 70, 2, 'bookcase', 2);
+    drop(920, 2, 'book', 0); drop(1030, 2, 'book', .5); drop(1140, 2, 'book', 1); wasp(1330, 2, 130); row(1230, 1440, F(2), 4);
+    solid(1500, 100, 70, 2, 'bookcase'); plat(1650, F(2) - 150, 120, 'shelf'); L.sticker = { x: 1710, y: F(2) - 236, got: false };
+    drop(1900, 2, 'book', .3); drop(2010, 2, 'book', 1.1); row(2040, 2200, F(2), 3); wasp(2330, 2, 120); row(2400, 2660, F(2), 5);
+    prop('rail', 2700, F(2)); col(2770, F(2) + 60, F(2) + 520, 6);
+    /* ---- the hall: Ruby, a football, a row of baddies, dinner tables, a wall of chairs to kick down ---- */
+    ruby(2880, 0); L.mon('ruby', gx(3010)); L.fball(gx(3110)); L.foe('cat', gx(3420), 20).foe('squirrel', gx(3540), 20).foe('cat', gx(3660), 20).foe('squirrel', gx(3780), 20);
+    plat(3180, y0 - 96, 150, 'table', 3); plat(3480, y0 - 96, 150, 'table', 3); h.ball(3555 - L.x, 190);
+    L.mon(h.sm(), gx(3890)); L.wall(gx(4010)); L.beam(gx(4270), 150).bisLine(gx(4200), 4, 16, 40); L.foe('cat', gx(4460), 90);
+    T.x1 = 2880; T.pastX = 2136; T.levels = [y0, F(1), F(2)]; T.goals = [[2020, y0], [480, F(1)], [2760, F(2)]];
+    T.way = [['go', 2040, y0], ['hop', 2020, y0 - 80], ['hop', 1860, y0 - 160], ['hop', 1700, y0 - 240], ['hop', 1560, F(1)], ['go', 520, F(1)], ['hop', 485, F(1) - 80], ['hop', 310, F(1) - 160], ['hop', 485, F(1) - 240], ['hop', 380, F(2)], ['go', 2685, F(2)], ['go', 2900, y0]];
+  } else {
+    /* ---- ground: the changing rooms and the gym floor ---- */
+    const F3 = F(3);
+    room('chg', 0, 700, 0, 'CHANGING ROOMS', { roof: true }); room('gym', 700, 2500, 0, 'GYM', { h: 1240, roof: true }); room('out', 2500, 3800, 0, '', { h: 1240 }); room('recep', 3800, 5940, 0, 'RECEPTION', { roof: true });
+    L.foe('hoover', gx(460), 110); L.spring(gx(1150)); solid(1225, 112, 104, 0, 'horse'); row(1180, 1380, y0 - 150, 4);
+    L.foe('cat', gx(1680), 130).foe('cat', gx(2080), 130).bisLine(gx(1500), 8, 36, 60);
+    L.flat(1800); L.drop(-930); L.flat(240); L.slide(1000, 930); L.flat(1300);   // 700-2500 the gym floor, a step up to the roof, the roof slide, reception
+    block(2486, 2520, F3 + 16, y0); block(700, 736, F3 - 250, F(1) + 10);
+    L.climbs.push({ x: 2440, y: y0, top: F(1), skin: 'bars' }); prop('arrow', 2330, y0 - 215, { ang: -Math.PI / 2, txt: 'CLIMB' });
+    /* ---- first level: the rings, back to the left ---- */
+    floor(1990, 2500, 1); row(2060, 2300, F(1), 4); L.bars.push({ x: 1416, y: F(1) - 150, w: 618 }); for (let i = 0; i < 7; i++) L.bis.push({ x: 1500 + i * 75, y: F(1) - 40 });
+    L.sticker = { x: 1725, y: F(1) - 226, got: false };
+    floor(740, 1450, 1); drop(1290, 1, 'ball', 0, 2.3); drop(1110, 1, 'ball', .8, 2.3); drop(930, 1, 'ball', 1.6, 2.3); row(970, 1070, F(1), 2); row(1150, 1250, F(1), 2);
+    L.climbs.push({ x: 790, y: F(1), top: F(2), dir: -1, skin: 'rope' });
+    /* ---- second level: the beams and the trapeze, to the right ---- */
+    floor(740, 1300, 2); ruby(870, 2); wasp(1080, 2, 120); row(940, 1240, F(2), 5);
+    plat(1390, F(2), 72, 'beam', 1); plat(1560, F(2), 72, 'beam', 1); L.plats.push({ x: 1750, y: F(2) + 8, w: 100, bx: 1750, by: F(2) + 8, ax: 95, ay: 0, sp: 1.15, sch: 'trapeze' }); L.lives.push({ x: 1800, y: F(2) - 170 });
+    floor(2000, 2500, 2); row(2040, 2140, F(2), 2);
+    plat(2340, F(2) - 85, 110, 'box', 1); plat(2170, F(2) - 170, 110, 'box', 1); plat(2340, F(2) - 255, 110, 'box', 1);
+    /* ---- the top: the high window, the roof, the slide down ---- */
+    floor(2140, 2500, 3); row(2180, 2300, F3, 3); prop('window', 2500, F3); row(2560, 2720, F3, 4); L.bisLine(gx(2760), 22, 50, 44);
+    /* ---- reception ---- */
+    ruby(3900, 0); L.mon(h.sm(), gx(4080)); solid(4300, 170, 62, 0, 'counter', 3); L.foe('hoover', gx(4640), 120); L.foe('squirrel', gx(4860), 20); L.foe('cat', gx(4960), 60); L.bisLine(gx(4520), 8, 36, 56);
+    T.x1 = 2500; T.pastX = 2505; T.levels = [y0, F(1), F(2), F3]; T.goals = [[2425, y0], [800, F(1)], [2395, F(2)], [2600, F3]];
+    T.way = [['go', 1100, y0], ['go', 1500, y0], ['climb', 2425, F(1)], ['swing', 2000, F(1)], ['go', 1380, F(1)], ['climb', 815, F(2)], ['go', 1285, F(2)], ['hop', 1426, F(2)], ['hop', 1596, F(2)], ['ride', 1800, F(2) + 8], ['hop', 2040, F(2)], ['go', 2290, F(2)], ['hop', 2395, F(2) - 85], ['hop', 2225, F(2) - 170], ['hop', 2395, F3], ['go', 3900, y0]];
+  }
+  L.plats.push(...T.floors);
+  if (!L.terms) { L.terms = []; const base = L.dogY;   // Rolo and the helpers run along whichever floor Leo is on (the same rule as termBlock)
+    L.dogY = function (x) { const g = base.call(this, x), t = this.terms.find(q => x > q.x0 && x < q.x1); if (!t || !P) return g; let y = g; for (const f of t.floors) if (x > f.x && x < f.x + f.w && f.y >= P.y - 24 && f.y < y) y = f.y; if (t.dy !== undefined && (t.ride || (y === t.dyT && Math.abs(t.dy - t.dyT) > 2))) y = t.dy; return y; }; }
+  L.terms.push(T); return L;
+}
+/* ---------------- the hazards ---------------- */
+function schStep(dt) {
+  if (!L || !L.sch || state !== 'play') return; const slow = SET.diff === 0 ? 1.35 : SET.diff === 2 ? .85 : 1;
+  for (const z of L.sch.haz) { const dx = Math.abs(z.x - P.x); if (dx > 1000) continue; const near = dx < 520 && Math.abs(P.y - z.y) < 330;
+    if (z.k === 'burner') { const was = z.t > SCHZ.flame; z.t = (z.t + dt / slow) % SCHZ.burner; z.on = z.t > SCHZ.flame;
+      if (z.on && !was && near) tone(180, 420, .18, 'sawtooth', .035, 0);
+      if (z.on && dx < 21 && P.y > z.y - 96 && P.y - (P.duck ? 30 : 54) < z.y - 20) hurt(z.x); }
+    else if (z.k === 'flask') { z.t += dt;
+      if (z.st === 0) { if (dx < SCHZ.flaskNear && P.y > z.y - 200 && P.y < z.y + 40) { z.st = 1; z.t = 0; tone(300, 600, .25, 'sine', .04, 0); } }
+      else if (z.st === 1) { if (Math.random() < dt * 14) puff(z.x + (Math.random() - .5) * 16, z.y - 76, 1, SCH_GOO[z.c % 3], 50, .5, 5);
+        if (z.t > SCHZ.flaskFuse * slow) { z.st = 2; z.t = 0; sfx('pfft'); tone(140, 50, .3, 'square', .07, 0); puff(z.x, z.y - 56, 22, SCH_GOO[z.c % 3], 300, .6, 8); puff(z.x, z.y - 56, 8, '#fff', 200, .4, 5); } }
+      else if (z.st === 2) { if (z.t < .28 && Math.hypot(P.x - z.x, P.y - 30 - (z.y - 56)) < SCHZ.flaskR) hurt(z.x); if (z.t > .4) { z.st = 3; z.t = 0; } }
+      else if (z.t > SCHZ.flaskBack) { z.st = 0; z.t = 0; } }
+    else { z.t += dt / (z.st === 2 ? 1 : slow);
+      if (z.st === 0) { if (z.t > z.per - SCHZ.dropWarn) { z.st = 1; if (near) tone(900, 700, .08, 'triangle', .03, 0); } }
+      else if (z.st === 1) { if (z.t > z.per) { z.st = 2; z.oy = z.top + 14; z.vy = 0; } }
+      else { z.vy += 1300 * dt; z.oy += z.vy * dt;
+        if (P.kickT > 0 && overlap(P.x + P.face * 30, P.y - 36, 36, 36, z.x, z.oy, 15, 15)) { z.st = 0; z.t = 0; stars(z.x, z.oy, 5); sfx('clank'); score.pts = (score.pts || 0) + 50; pop('+50', z.x, z.oy - 30, '#ffe9a8'); }
+        else if (overlap(P.x, P.y - (P.duck ? 15 : 28), 13, P.duck ? 15 : 27, z.x, z.oy, 14, 14)) { z.st = 0; z.t = 0; puff(z.x, z.oy, 8, '#fff', 140, .4, 5); hurt(z.x); }
+        else if (z.oy >= z.y - 12) { z.st = 0; z.t = 0; puff(z.x, z.y - 6, 9, z.art === 'ball' ? '#e8862c' : '#e9e2d0', 150, .45, 5); if (near) sfx('bonk'); } } } }
+}
+const SCH_GOO = ['#58d66b', '#b06be0', '#ff8a3d'];
+const stepWorldS0 = stepWorld; stepWorld = function (dt) { stepWorldS0(dt); schStep(dt); };
+/* ---------------- drawing: the rooms and the furniture, behind everything ---------------- */
+const SCH_ROOM = {
+  class: ['#fbe9c6', '#f1c98d', '#8a5a34'], corr: ['#e6edf5', '#a6c8e6', '#56708c'], lab: ['#e2f3e6', '#a9d6b3', '#4f8a5f'], lib: ['#f3e3cc', '#d9b98e', '#7a5632'],
+  hall: ['#fdf2d8', '#f0d59c', '#9a7a3a'], chg: ['#e3eef6', '#b5cfe3', '#56708c'], gym: ['#f6ecd4', '#e7c98f', '#9a7a3a'], recep: ['#fde9ec', '#f3bcc7', '#a8566a'], out: ['#8fd0f5', '#8fd0f5', '#5a8fb0'],
+};
+function schPlate(txt, x, y, col) { const c = ctx; c.font = '700 20px ' + FONT; const w = c.measureText(txt).width + 34; c.fillStyle = 'rgba(0,0,0,.18)'; rr(x - w / 2 + 3, y - 15, w, 36, 9); c.fill(); c.fillStyle = col; rr(x - w / 2, y - 18, w, 36, 9); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 2; rr(x - w / 2 + 4, y - 14, w - 8, 28, 6); c.stroke();
+  c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, y + 1); }
+function schWindow(x, y, w, hh) { const c = ctx; c.fillStyle = '#fff'; rr(x - 5, y - 5, w + 10, hh + 10, 6); c.fill(); c.fillStyle = '#9fd8f7'; c.fillRect(x, y, w, hh); c.fillStyle = '#d6f0fd'; c.beginPath(); c.moveTo(x + w * .15, y + hh); c.lineTo(x + w * .5, y); c.lineTo(x + w * .72, y); c.lineTo(x + w * .37, y + hh); c.closePath(); c.fill(); c.fillStyle = '#fff'; c.fillRect(x + w / 2 - 2, y, 4, hh); c.fillRect(x, y + hh / 2 - 2, w, 4); }
+function drawSchRoom(r, va, vb) {
+  const c = ctx, K = SCH_ROOM[r.kind], a = Math.max(r.x0, va), b = Math.min(r.x1, vb), top = r.y - r.h, each = (step, off, f) => { for (let x = r.x0 + off; x < r.x1 - 40; x += step) if (x > va - step && x < vb + 40) f(x, Math.round((x - r.x0 - off) / step)); };
+  if (r.kind === 'out') { const g = c.createLinearGradient(0, top, 0, r.y); g.addColorStop(0, '#5fb6ee'); g.addColorStop(1, '#e4f5ff'); c.fillStyle = g; c.fillRect(a, top - 400, b - a, r.h + 400);
+    c.fillStyle = 'rgba(255,255,255,.9)'; each(430, 160, (x, i) => { const y = top + 150 + (i % 3) * 210; c.beginPath(); c.ellipse(x, y, 62, 22, 0, 0, TAU); c.ellipse(x + 44, y - 16, 40, 20, 0, 0, TAU); c.ellipse(x - 40, y - 8, 34, 16, 0, 0, TAU); c.fill(); });
+    c.fillStyle = '#7cc46a'; each(260, 60, x => { c.beginPath(); c.ellipse(x + 100, r.y + 4, 190, 70, 0, Math.PI, 0); c.fill(); }); c.fillStyle = '#c97b5a'; c.fillRect(r.x0, top, 26, r.h); c.fillStyle = 'rgba(0,0,0,.14)'; for (let y = top + 20; y < r.y; y += 40) c.fillRect(r.x0, y, 26, 3); return; }
+  c.fillStyle = K[0]; c.fillRect(a, top, b - a, r.h); c.fillStyle = K[1]; c.fillRect(a, r.y - 78, b - a, 78); c.fillStyle = K[2]; c.fillRect(a, r.y - 82, b - a, 5); c.fillRect(a, r.y - 10, b - a, 10);
+  if (r.kind === 'class') { each(420, 60, x => schWindow(x, r.y - 252, 120, 110)); const bx = r.x0 + 205;
+    c.fillStyle = '#8a5a34'; rr(bx - 8, r.y - 262, 236, 136, 6); c.fill(); c.fillStyle = '#2f6b4a'; c.fillRect(bx, r.y - 254, 220, 120); c.fillStyle = '#eaf6ee'; c.font = '700 22px ' + FONT; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('Leo + Rolo', bx + 110, r.y - 212); c.font = '700 15px ' + FONT; c.fillText('2 + 2 = 4   woof!', bx + 110, r.y - 172);
+    each(74, 500, (x, i) => { if (x > r.x0 + 880) return; c.fillStyle = ['#e23b3b', '#f0b429', '#2d9d5c', '#3b7fd9', '#8e5bd0'][i % 5]; rr(x, r.y - 286, 60, 24, 4); c.fill(); c.fillStyle = '#fff'; c.font = '700 15px ' + FONT; c.fillText('ABCDEFGHIJ'[i % 10], x + 30, r.y - 273); }); }
+  else if (r.kind === 'corr') { each(62, 30, (x, i) => { if (i % 9 > 5) return; c.fillStyle = ['#5fa8d3', '#e8799a', '#63c064', '#ffc83d'][i % 4]; rr(x, r.y - 232, 54, 146, 5); c.fill(); c.fillStyle = 'rgba(0,0,0,.2)'; c.fillRect(x + 12, r.y - 218, 30, 3); c.fillRect(x + 12, r.y - 210, 30, 3); c.fillRect(x + 40, r.y - 160, 5, 14); });
+    each(558, 420, x => { c.fillStyle = '#fff'; circ(x + 40, r.y - 262, 20); c.strokeStyle = '#3b2416'; c.lineWidth = 3; c.beginPath(); c.arc(x + 40, r.y - 262, 20, 0, TAU); c.stroke(); c.beginPath(); c.moveTo(x + 40, r.y - 262); c.lineTo(x + 40, r.y - 275); c.moveTo(x + 40, r.y - 262); c.lineTo(x + 49, r.y - 258); c.stroke(); }); }
+  else if (r.kind === 'lab') { each(360, 90, (x, i) => { c.fillStyle = '#8a5a34'; c.fillRect(x, r.y - 190, 170, 7); c.fillRect(x, r.y - 250, 170, 7);
+      for (let k = 0; k < 5; k++) { c.fillStyle = SCH_GOO[(i + k) % 3]; rr(x + 10 + k * 32, r.y - 216, 20, 26, 5); c.fill(); c.fillStyle = 'rgba(255,255,255,.55)'; c.fillRect(x + 13 + k * 32, r.y - 212, 4, 16); c.fillStyle = ['#3b7fd9', '#e23b3b', '#f0b429'][(i + k) % 3]; rr(x + 12 + k * 32, r.y - 274, 16, 24, 4); c.fill(); } });
+    each(360, 290, (x, i) => { c.fillStyle = '#fff'; rr(x, r.y - 262, 130, 96, 5); c.fill(); for (let q = 0; q < 24; q++) { c.fillStyle = ['#ffd08a', '#bfe6ff', '#c9f2c7', '#f7c6d9'][(q * 7 + i) % 4]; c.fillRect(x + 8 + (q % 8) * 15, r.y - 252 + Math.floor(q / 8) * 26, 12, 20); } }); }
+  else if (r.kind === 'lib') { for (let s = 0; s < 3; s++) { const y = r.y - 112 - s * 62; c.fillStyle = '#7a5632'; c.fillRect(a, y, b - a, 7); each(17, 20 + s * 5, (x, i) => { const q = (i * 7 + s * 3) % 11; if (q > 8) return; const bh = 34 + (q * 5) % 17; c.fillStyle = ['#c0392b', '#2d7fb8', '#2d9d5c', '#f0b429', '#8e5bd0', '#e8799a', '#56708c'][(i + s) % 7]; c.fillRect(x, y - bh, 13, bh); }); } }
+  else if (r.kind === 'hall') { each(330, 110, x => schWindow(x, top + 70, 130, 250)); each(330, 110, x => schWindow(x, r.y - 250, 130, 110));
+    c.fillStyle = '#b3364f'; c.fillRect(r.x1 - 150, top + 30, 150, r.h - 110); c.fillStyle = '#8f2238'; for (let x = r.x1 - 140; x < r.x1; x += 30) c.fillRect(x, top + 30, 8, r.h - 110); c.fillStyle = '#ffc83d'; c.fillRect(r.x1 - 150, top + 22, 150, 12); }
+  else if (r.kind === 'chg') { c.fillStyle = '#8a5a34'; c.fillRect(a, r.y - 196, b - a, 8); each(86, 40, (x, i) => { c.fillStyle = '#56708c'; c.fillRect(x + 18, r.y - 188, 5, 12); c.fillStyle = ['#e23b3b', '#3b7fd9', '#2d9d5c', '#f0b429'][i % 4]; rr(x, r.y - 178, 42, 52, 12); c.fill(); c.fillStyle = 'rgba(255,255,255,.4)'; c.fillRect(x + 8, r.y - 160, 26, 4); });
+    c.fillStyle = '#b98954'; c.fillRect(a, r.y - 46, b - a, 9); each(120, 30, x => { c.fillStyle = '#8a5a34'; c.fillRect(x, r.y - 37, 7, 28); }); }
+  else if (r.kind === 'gym') { for (let k = 1; k <= 3; k++) each(360, 150, x => schWindow(x, r.y - 310 * k - 240, 150, 120)); each(360, 150, x => schWindow(x, r.y - 240, 150, 110));
+    c.fillStyle = 'rgba(154,122,58,.35)'; for (let y = r.y - 310; y > top; y -= 310) c.fillRect(a, y + 18, b - a, 4);
+    const hx = r.x0 + 900; c.fillStyle = '#fff'; rr(hx - 44, r.y - 286, 88, 60, 5); c.fill(); c.strokeStyle = '#e23b3b'; c.lineWidth = 4; c.strokeRect(hx - 18, r.y - 262, 36, 26); c.beginPath(); c.ellipse(hx, r.y - 224, 22, 6, 0, 0, TAU); c.stroke(); }
+  else if (r.kind === 'recep') { each(520, 90, x => schWindow(x, r.y - 250, 130, 110)); each(520, 300, (x, i) => { c.fillStyle = '#c99a63'; rr(x, r.y - 262, 150, 104, 5); c.fill(); for (let q = 0; q < 6; q++) { c.fillStyle = ['#fff', '#ffe9a8', '#bfe6ff', '#c9f2c7'][(q + i) % 4]; c.fillRect(x + 12 + (q % 3) * 44, r.y - 250 + Math.floor(q / 3) * 46, 36, 36); } });
+    each(520, 470, x => { c.fillStyle = '#b3364f'; rr(x, r.y - 56, 34, 46, 6); c.fill(); c.fillStyle = '#4fae54'; c.beginPath(); c.ellipse(x + 17, r.y - 84, 30, 34, 0, 0, TAU); c.fill(); c.fillStyle = '#63c064'; c.beginPath(); c.ellipse(x + 8, r.y - 96, 14, 18, 0, 0, TAU); c.fill(); }); }
+  c.fillStyle = K[2]; if (r.x0 > va - 20) c.fillRect(r.x0, top, 7, r.h - (r.y === L.sch.T.y0 ? 200 : 0)); if (r.label) schPlate(r.label, r.x0 + (r.kind === 'class' ? 620 : 150), r.kind === 'gym' || r.kind === 'hall' ? r.y - 276 : top + 34, K[2]);
+  if (r.roof) { const ra = Math.max(a, r.capL || a); if (b > ra) { c.fillStyle = '#b5523f'; c.fillRect(ra, top - 26, b - ra, 28); c.fillStyle = '#8f3d2e'; c.fillRect(ra, top - 4, b - ra, 6); c.fillStyle = 'rgba(0,0,0,.14)'; for (let x = Math.floor(ra / 38) * 38; x < b; x += 38) if (x >= ra) c.fillRect(x, top - 26, 3, 22); } }
+}
+function drawSchProp(p) { const c = ctx, x = p.x, y = p.y;
+  if (p.kind === 'desk') { c.fillStyle = '#8a5a34'; c.fillRect(x + 8, y - p.h + 8, 6, p.h - 8); c.fillRect(x + p.w - 14, y - p.h + 8, 6, p.h - 8); c.fillStyle = '#d9a866'; rr(x, y - p.h, p.w, 13, 4); c.fill(); c.fillStyle = '#b98954'; c.fillRect(x + 14, y - p.h + 13, p.w - 28, 16); c.fillStyle = '#e23b3b'; rr(x + 30, y - p.h - 9, 34, 9, 2); c.fill(); c.fillStyle = '#3b7fd9'; rr(x + 36, y - p.h - 16, 26, 7, 2); c.fill(); }
+  else if (p.kind === 'bookcase') { c.fillStyle = '#7a5632'; rr(x, y - p.h, p.w, p.h, 4); c.fill(); c.fillStyle = '#5c3f22'; c.fillRect(x + 6, y - p.h + 8, p.w - 12, 24); c.fillRect(x + 6, y - p.h + 40, p.w - 12, 24); for (let i = 0; i < 6; i++) { c.fillStyle = ['#c0392b', '#2d7fb8', '#f0b429', '#2d9d5c', '#8e5bd0', '#e8799a'][i]; c.fillRect(x + 9 + i * 14, y - p.h + 11, 11, 21); c.fillStyle = ['#2d9d5c', '#e8799a', '#c0392b', '#56708c', '#f0b429', '#2d7fb8'][i]; c.fillRect(x + 9 + i * 14, y - p.h + 45, 11, 19); } c.fillStyle = '#a97a47'; rr(x - 3, y - p.h - 3, p.w + 6, 8, 3); c.fill(); }
+  else if (p.kind === 'horse') { c.strokeStyle = '#b98954'; c.lineWidth = 9; c.lineCap = 'round'; c.beginPath(); c.moveTo(x + 24, y - p.h + 30); c.lineTo(x + 10, y - 3); c.moveTo(x + p.w - 24, y - p.h + 30); c.lineTo(x + p.w - 10, y - 3); c.stroke(); c.fillStyle = '#7a4a2a'; rr(x, y - p.h, p.w, 40, 16); c.fill(); c.fillStyle = '#9a6238'; rr(x + 4, y - p.h + 3, p.w - 8, 14, 8); c.fill(); }
+  else if (p.kind === 'counter') { c.fillStyle = '#a8566a'; rr(x, y - p.h, p.w, p.h, 5); c.fill(); c.fillStyle = '#c97b8d'; c.fillRect(x + 8, y - p.h + 14, p.w - 16, p.h - 22); c.fillStyle = '#fff'; rr(x - 4, y - p.h - 4, p.w + 8, 10, 4); c.fill(); c.fillStyle = '#ffc83d'; c.beginPath(); c.arc(x + p.w - 30, y - p.h - 4, 11, Math.PI, 0); c.fill(); c.fillStyle = '#3b2416'; circ(x + p.w - 30, y - p.h - 16, 3); }
+  else if (p.kind === 'wall') { c.fillStyle = '#b9c2cc'; c.fillRect(x, p.top, 36, y - p.top); c.fillStyle = '#8693a1'; c.fillRect(x, p.top, 5, y - p.top); for (let q = p.top + 50; q < y - 20; q += 70) c.fillRect(x, q, 36, 3);
+    c.fillStyle = '#ffc83d'; rr(x - 118, y - 190, 112, 62, 7); c.fill(); c.strokeStyle = '#3b2416'; c.lineWidth = 3; rr(x - 118, y - 190, 112, 62, 7); c.stroke(); c.fillStyle = '#3b2416'; c.font = '700 15px ' + FONT; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('CORRIDOR', x - 62, y - 170); c.fillText('CLOSED', x - 62, y - 148);
+    for (let k = 0; k < 3; k++) { const cx = x - 96 + k * 34; c.fillStyle = '#ff7a2f'; c.beginPath(); c.moveTo(cx, y - 44); c.lineTo(cx + 13, y - 4); c.lineTo(cx - 13, y - 4); c.closePath(); c.fill(); c.fillStyle = '#fff'; c.fillRect(cx - 7, y - 24, 14, 5); } }
+  else if (p.kind === 'wet') { c.fillStyle = '#ffd54a'; c.beginPath(); c.moveTo(x, y - 62); c.lineTo(x + 24, y - 2); c.lineTo(x - 24, y - 2); c.closePath(); c.fill(); c.strokeStyle = '#3b2416'; c.lineWidth = 3; c.stroke(); c.fillStyle = '#3b2416'; c.font = '700 22px ' + FONT; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('!', x, y - 24); c.fillStyle = 'rgba(120,200,255,.5)'; c.beginPath(); c.ellipse(x, y + 5, 118, 6, 0, 0, TAU); c.fill(); }
+  else if (p.kind === 'arrow') { drawTermSign({ x, y, txt: p.txt, ang: p.ang, col: '#2d9d5c' }); }
+  else if (p.kind === 'rail') { c.strokeStyle = '#7a5632'; c.lineWidth = 6; c.lineCap = 'round'; c.beginPath(); c.moveTo(x - 190, y - 46); c.lineTo(x + 4, y - 46); c.stroke(); c.lineWidth = 4; for (let q = x - 180; q <= x; q += 30) { c.beginPath(); c.moveTo(q, y - 46); c.lineTo(q, y); c.stroke(); } }
+  else if (p.kind === 'window') { c.fillStyle = '#fff'; rr(x - 22, y - 190, 44, 196, 6); c.fill(); c.fillStyle = '#bfe8ff'; c.fillRect(x - 15, y - 183, 30, 183); schPlate('WAY OUT', x - 120, y - 212, '#2d9d5c'); }
+}
+function drawSchClimb(k) { const c = ctx;
+  if (k.skin === 'bars') { c.fillStyle = '#b98954'; c.fillRect(k.x - 44, k.top - 30, 8, k.y - k.top + 30); c.fillRect(k.x + 6, k.top - 30, 8, k.y - k.top + 30); c.strokeStyle = '#d9a866'; c.lineWidth = 6; c.lineCap = 'round'; for (let y = k.y - 16; y > k.top - 24; y -= 24) { c.beginPath(); c.moveTo(k.x - 40, y); c.lineTo(k.x + 10, y); c.stroke(); } }
+  else { const x = k.x + (k.dir === -1 ? 15 : -15), sw = Math.sin(animT * 1.6 + k.x) * 3; c.strokeStyle = '#c9a36a'; c.lineWidth = 9; c.lineCap = 'round'; c.beginPath(); c.moveTo(x, k.top - 262); c.quadraticCurveTo(x + sw, (k.top + k.y) / 2, x + sw, k.y - 14); c.stroke(); c.fillStyle = '#a97a47'; for (let y = k.y - 30; y > k.top - 240; y -= 46) circ(x + sw * .8, y, 7); c.fillStyle = '#56708c'; c.fillRect(x - 12, k.top - 266, 24, 7); }
+}
+function drawSchBack() {
+  if (!L || !L.sch) return; const c = ctx, T = L.sch.T, va = cam.x - 40, vb = cam.x + VW + 40;
+  c.save(); c.setTransform(SCALE, 0, 0, SCALE, 0, 0); c.fillStyle = '#9fd4f5'; c.fillRect(0, 0, VW, VH); c.translate(-Math.round(cam.x * SCALE) / SCALE, -Math.round(cam.y * SCALE) / SCALE);
+  for (const r of T.rooms) if (r.x1 > va && r.x0 < vb) drawSchRoom(r, va, vb);
+  for (const k of L.climbs) if (k.skin && k.x > va - 40 && k.x < vb + 40) drawSchClimb(k);
+  for (const p of T.props) if (p.x > va - 260 && p.x < vb + 260) drawSchProp(p);
+  c.restore();
+}
+function drawSchGate() {   // act 3: the school gate, where the Giant Cat is waiting. It swings open when he is beaten.
+  if (!L || levelIdx !== 2 || !L.arena) return; const c = ctx, gx0 = (L.arena.fx != null ? L.arena.fx : L.arena.x0) + VW - 200, y = L.arena.y, open = state === 'won' || (boss && boss.done); if (gx0 < cam.x - 700 || gx0 > cam.x + VW + 300) return;
+  c.save(); c.setTransform(SCALE, 0, 0, SCALE, 0, 0); c.translate(-Math.round(cam.x * SCALE) / SCALE, -Math.round(cam.y * SCALE) / SCALE);
+  c.strokeStyle = '#2f5d46'; c.lineWidth = 5; c.lineCap = 'round'; for (let x = Math.max(L.arena.x0 - 400, Math.floor((cam.x - 40) / 26) * 26); x < gx0 - 96 && x < cam.x + VW + 40; x += 26) { c.beginPath(); c.moveTo(x, y); c.lineTo(x, y - 112); c.stroke(); } c.lineWidth = 6; c.beginPath(); c.moveTo(Math.max(L.arena.x0 - 400, cam.x - 40), y - 92); c.lineTo(gx0 - 96, y - 92); c.stroke();
+  c.translate(gx0, y); c.scale(.8, .8); c.translate(-gx0, -y);
+  for (const px of [gx0 - 110, gx0 + 110]) { c.fillStyle = '#c97b5a'; rr(px - 22, y - 190, 44, 192, 4); c.fill(); c.fillStyle = 'rgba(0,0,0,.15)'; for (let q = y - 170; q < y; q += 24) c.fillRect(px - 22, q, 44, 3); c.fillStyle = '#e9e2d0'; rr(px - 28, y - 204, 56, 18, 5); c.fill(); }
+  c.strokeStyle = '#2f5d46'; c.lineWidth = 5; for (const sd of [-1, 1]) { const hx = gx0 + sd * 88, w = open ? 26 : 86; for (let k = 0; k <= 4; k++) { const x = hx - sd * w * k / 4; c.beginPath(); c.moveTo(x, y - 4); c.lineTo(x, y - 150 - (open ? 0 : k * 6)); c.stroke(); } c.beginPath(); c.moveTo(hx, y - 40); c.lineTo(hx - sd * w, y - 40); c.moveTo(hx, y - 120); c.lineTo(hx - sd * w, y - 120); c.stroke(); }
+  c.fillStyle = '#2f5d46'; c.beginPath(); c.moveTo(gx0 - 150, y - 214); c.quadraticCurveTo(gx0, y - 288, gx0 + 150, y - 214); c.lineTo(gx0 + 150, y - 250); c.quadraticCurveTo(gx0, y - 330, gx0 - 150, y - 250); c.closePath(); c.fill();
+  c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 19px ' + FONT; c.fillText('SIDDINGTON', gx0, y - 284); c.font = '700 14px ' + FONT; c.fillText('PRIMARY SCHOOL', gx0, y - 262);
+  c.restore();
+}
+const drawBackgroundS0 = drawBackground; drawBackground = function () { drawBackgroundS0(); drawSchBack(); drawSchGate(); };
+/* ---------------- drawing: the things Leo stands on ---------------- */
+function drawSchPlat(p) { const c = ctx, x = p.x, y = p.y, w = p.w;
+  if (p.sch === 'none') return;
+  if (p.sch === 'floor') { c.fillStyle = '#8d6a47'; c.fillRect(x, y, w, 18); c.fillStyle = '#d9b07a'; c.fillRect(x, y, w, 6); c.fillStyle = '#6e5035'; c.fillRect(x, y + 15, w, 3); c.fillStyle = 'rgba(0,0,0,.16)'; for (let q = Math.max(x + 40, Math.floor((cam.x - 100) / 90) * 90); q < Math.min(x + w, cam.x + VW + 100); q += 90) c.fillRect(q, y, 2, 6); }
+  else if (p.sch === 'step') { c.fillStyle = '#7a5632'; c.fillRect(x + 6, y + 10, w - 12, 70); c.fillStyle = '#5c3f22'; c.fillRect(x + 6, y + 10, w - 12, 6); c.fillStyle = '#d9a866'; rr(x, y, w, 12, 4); c.fill(); c.fillStyle = '#b98954'; c.fillRect(x, y + 8, w, 4); }
+  else if (p.sch === 'shelf') { c.fillStyle = '#7a5632'; c.beginPath(); c.moveTo(x + 14, y + 10); c.lineTo(x + 14, y + 34); c.lineTo(x + 34, y + 10); c.closePath(); c.fill(); c.beginPath(); c.moveTo(x + w - 14, y + 10); c.lineTo(x + w - 14, y + 34); c.lineTo(x + w - 34, y + 10); c.closePath(); c.fill(); c.fillStyle = '#c99a63'; rr(x, y, w, 12, 4); c.fill(); c.fillStyle = '#e6c08c'; c.fillRect(x + 3, y + 1, w - 6, 4); }
+  else if (p.sch === 'beam') { c.fillStyle = '#8a5a34'; c.fillRect(x + 8, y + 10, 7, 300); c.fillRect(x + w - 15, y + 10, 7, 300); c.fillStyle = '#d9a866'; rr(x - 4, y, w + 8, 13, 5); c.fill(); c.fillStyle = '#f1d8ae'; c.fillRect(x, y + 2, w, 3); }
+  else if (p.sch === 'box') { for (let k = 0; k < 2; k++) { c.fillStyle = k ? '#b98954' : '#d9a866'; c.beginPath(); c.moveTo(x + 4 - k * 4, y + 12 + k * 30); c.lineTo(x + w - 4 + k * 4, y + 12 + k * 30); c.lineTo(x + w + k * 4, y + 42 + k * 30); c.lineTo(x - k * 4, y + 42 + k * 30); c.closePath(); c.fill(); } c.fillStyle = '#7a4a2a'; rr(x, y, w, 14, 6); c.fill(); c.fillStyle = '#9a6238'; c.fillRect(x + 6, y + 2, w - 12, 4); }
+  else if (p.sch === 'table') { c.fillStyle = '#8693a1'; c.fillRect(x + 12, y + 8, 6, 88); c.fillRect(x + w - 18, y + 8, 6, 88); c.fillStyle = '#e9edf2'; rr(x, y, w, 11, 4); c.fill(); c.fillStyle = '#3b7fd9'; c.fillRect(x, y + 8, w, 3); }
+  else if (p.sch === 'trapeze') { c.strokeStyle = '#c9a36a'; c.lineWidth = 4; c.beginPath(); c.moveTo(x + 8, y); c.lineTo(p.bx + 26, y - 280); c.moveTo(x + w - 8, y); c.lineTo(p.bx + w - 26, y - 280); c.stroke(); c.fillStyle = '#e23b3b'; rr(x, y, w, 11, 5); c.fill(); c.fillStyle = '#ff8a8a'; c.fillRect(x + 5, y + 2, w - 10, 3); }
+}
+const drawPlat4S0 = drawPlat4; drawPlat4 = function (p) { return p.sch ? drawSchPlat(p) : drawPlat4S0(p); };
+/* ---------------- drawing: the hazards, in front ---------------- */
+function drawSchHaz() {
+  if (!L || !L.sch) return; const c = ctx;
+  for (const z of L.sch.haz) { if (z.x < cam.x - 120 || z.x > cam.x + VW + 120) continue; const x = z.x, y = z.y;
+    if (z.k === 'burner') { c.fillStyle = '#56708c'; rr(x - 16, y - 8, 32, 8, 3); c.fill(); c.fillStyle = '#8b97a4'; c.fillRect(x - 5, y - 26, 10, 20); c.fillStyle = '#3f4954'; c.fillRect(x - 8, y - 28, 16, 5);
+      const warn = !z.on && z.t > SCHZ.flame - .45, hh = z.on ? 66 + Math.sin(animT * 30 + x) * 6 : warn ? 12 + Math.sin(animT * 40) * 4 : 6;
+      c.fillStyle = z.on ? 'rgba(255,150,40,.9)' : 'rgba(90,170,255,.9)'; c.beginPath(); c.moveTo(x - (z.on ? 13 : 5), y - 28); c.quadraticCurveTo(x - (z.on ? 16 : 6), y - 28 - hh * .6, x, y - 28 - hh); c.quadraticCurveTo(x + (z.on ? 16 : 6), y - 28 - hh * .6, x + (z.on ? 13 : 5), y - 28); c.closePath(); c.fill();
+      if (z.on) { c.fillStyle = 'rgba(255,236,150,.95)'; c.beginPath(); c.moveTo(x - 6, y - 28); c.quadraticCurveTo(x - 8, y - 28 - hh * .4, x, y - 28 - hh * .7); c.quadraticCurveTo(x + 8, y - 28 - hh * .4, x + 6, y - 28); c.closePath(); c.fill(); } }
+    else if (z.k === 'flask') { c.fillStyle = '#8a5a34'; c.fillRect(x - 15, y - 36, 4, 36); c.fillRect(x + 11, y - 36, 4, 36); c.fillStyle = '#b98954'; rr(x - 20, y - 40, 40, 7, 3); c.fill(); if (z.st >= 2) continue;
+      const sw = z.st === 1 ? 1 + .25 * (z.t / SCHZ.flaskFuse) + Math.sin(animT * 50) * .04 : 1, jx = z.st === 1 ? Math.sin(animT * 60) * 2 : 0, col = SCH_GOO[z.c % 3];
+      c.save(); c.translate(x + jx, y - 40); c.scale(sw, sw); c.fillStyle = 'rgba(255,255,255,.75)'; c.beginPath(); c.moveTo(-6, -40); c.lineTo(6, -40); c.lineTo(6, -24); c.lineTo(17, -2); c.quadraticCurveTo(18, 0, 15, 0); c.lineTo(-15, 0); c.quadraticCurveTo(-18, 0, -17, -2); c.lineTo(-6, -24); c.closePath(); c.fill();
+      c.fillStyle = z.st === 1 && Math.sin(animT * 24) > 0 ? '#ff5a4a' : col; c.beginPath(); c.moveTo(-9, -17); c.lineTo(9, -17); c.lineTo(16, -2); c.lineTo(-16, -2); c.closePath(); c.fill(); c.strokeStyle = '#56708c'; c.lineWidth = 2; c.beginPath(); c.moveTo(-8, -41); c.lineTo(8, -41); c.stroke(); c.restore(); }
+    else { const gy = y, hang = z.st < 2, oy = hang ? z.top + 14 : z.oy, wob = z.st === 1 ? Math.sin(animT * 44) * 4 : 0, k = hang ? (z.st === 1 ? .5 : .22) : .3 + .5 * clamp((oy - z.top) / (gy - z.top), 0, 1);
+      c.fillStyle = 'rgba(0,0,0,' + (k * .45).toFixed(2) + ')'; c.beginPath(); c.ellipse(x, gy + 3, 10 + 16 * k, 3 + 3 * k, 0, 0, TAU); c.fill();
+      if (hang) { c.strokeStyle = '#56708c'; c.lineWidth = 2; c.beginPath(); c.moveTo(x, z.top - 20); c.lineTo(x + wob, oy - 10); c.stroke(); }
+      c.save(); c.translate(x + wob, oy); if (!hang) c.rotate(z.oy * .02);
+      if (z.art === 'book') { c.fillStyle = ['#c0392b', '#2d7fb8', '#2d9d5c'][Math.floor(x / 10) % 3]; rr(-15, -11, 30, 22, 3); c.fill(); c.fillStyle = '#fff'; c.fillRect(-11, -8, 22, 4); c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(-15, -11, 5, 22); }
+      else if (z.art === 'ball') { c.fillStyle = '#e8862c'; circ(0, 0, 15); c.strokeStyle = '#7a3d12'; c.lineWidth = 2; c.beginPath(); c.arc(0, 0, 15, 0, TAU); c.moveTo(-15, 0); c.lineTo(15, 0); c.moveTo(0, -15); c.lineTo(0, 15); c.stroke(); }
+      else if (z.art === 'lamp') { c.fillStyle = '#56708c'; c.beginPath(); c.moveTo(-5, -14); c.lineTo(5, -14); c.lineTo(16, 6); c.lineTo(-16, 6); c.closePath(); c.fill(); c.fillStyle = '#ffe58a'; c.beginPath(); c.ellipse(0, 7, 12, 6, 0, 0, TAU); c.fill(); }
+      else { c.fillStyle = '#f4f1e6'; circ(0, -6, 11); c.fillRect(-7, 2, 14, 9); c.fillStyle = '#2b2f36'; circ(-4, -7, 3); circ(4, -7, 3); c.fillRect(-1, -2, 2, 3); c.strokeStyle = '#2b2f36'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(-4, 4); c.lineTo(-4, 10); c.moveTo(0, 4); c.lineTo(0, 10); c.moveTo(4, 4); c.lineTo(4, 10); c.stroke(); }
+      c.restore(); } }
+}
+const drawV3WorldS0 = drawV3World; drawV3World = function () { drawV3WorldS0(); drawSchHaz(); };
+Object.defineProperties(window.__game, { sch: { get() { return L && L.sch; } }, K: { get() { return K; } } });
 
 Object.defineProperties(window.__game, { boneFx: { get() { return boneFx; } }, mag: { get() { return mag; } }, dash: { get() { return dashNow(); } }, tins: { get() { return tins; } }, clangT: { get() { return clangT; } },
   bossDef: { value: bossDef }, kingStage: { value: kingStage }, hitBoss: { value: hitBoss }, boneDone: { value: boneDone }, lvTune: { value: lvTune }, bossReset: { value: bossReset }, dropMon: { value: dropMon }, hurt: { value: (x) => hurt(x) }, loseLife: { value: () => loseLife() }, sfx: { value: sfx }, ckpt: { get() { return ckpt; } } });
